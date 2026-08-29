@@ -18,8 +18,13 @@
       background-color: var(--bg);
       color: var(--text);
       max-width: 600px;
-      margin: 2rem auto;
+      margin: 1.5rem auto;
       padding: 0 1rem;
+    }
+    .top-nav {
+      display: flex;
+      justify-content: flex-start;
+      margin-bottom: 1rem;
     }
     .card {
       background: var(--card);
@@ -28,18 +33,11 @@
       box-shadow: 0 1px 3px rgba(0,0,0,0.1);
       margin-bottom: 1.5rem;
     }
-    .app-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 0.5rem;
-    }
-    h2 { margin: 0; }
+    h2 { margin-top: 0; margin-bottom: 0.5rem; }
     .total-display {
       font-size: 2rem;
       font-weight: bold;
       color: var(--primary);
-      margin: 0.5rem 0 0 0;
     }
     form {
       display: grid;
@@ -70,8 +68,8 @@
     .btn-logout { 
       background-color: #4b5563; 
       font-size: 0.875rem; 
-      padding: 0.35rem 0.75rem; 
-      margin-top: 0;
+      padding: 0.4rem 0.85rem; 
+      border-radius: 6px;
     }
     .expense-item {
       display: flex;
@@ -103,6 +101,7 @@
 </head>
 <body>
 
+  <!-- AUTH SECTION -->
   <div class="card" id="authSection">
     <h2 id="authTitle">Sign In</h2>
     <form id="authForm">
@@ -121,12 +120,14 @@
     <div class="auth-toggle" id="resetPasswordToggle">Forgot Password?</div>
   </div>
 
+  <!-- APP SECTION -->
   <div id="appSection" class="hidden">
+    <div class="top-nav">
+      <button type="button" id="logoutBtn" class="btn-logout">Sign Out</button>
+    </div>
+
     <div class="card">
-      <div class="app-header">
-        <button type="button" id="logoutBtn" class="btn-logout">Sign Out</button>
-        <h2>Total Spending</h2>
-      </div>
+      <h2>Total Spending</h2>
       <div class="total-display" id="totalAmount">$0.00</div>
     </div>
 
@@ -172,6 +173,7 @@
     </div>
   </div>
 
+  <!-- Firebase Web SDK v10 (ES Modules) -->
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
     import { 
