@@ -28,7 +28,7 @@
       box-shadow: 0 1px 3px rgba(0,0,0,0.1);
       margin-bottom: 1.5rem;
     }
-    h1, h2 { margin-top: 0; }
+    h2 { margin-top: 0; }
     .total-display {
       font-size: 2rem;
       font-weight: bold;
@@ -86,6 +86,7 @@
     .actions { display: flex; gap: 0.5rem; }
     .btn-edit { background: #f59e0b; padding: 0.25rem 0.5rem; font-size: 0.875rem; }
     .btn-delete { background: var(--danger); padding: 0.25rem 0.5rem; font-size: 0.875rem; }
+    .status-badge { font-size: 0.75rem; color: #059669; font-weight: normal; }
   </style>
 </head>
 <body>
@@ -96,7 +97,7 @@
   </div>
 
   <div class="card">
-    <h2 id="formTitle">Add New Expense</h2>
+    <h2 id="formTitle">Add New Expense <span class="status-badge" id="syncStatus">• Syncing...</span></h2>
     <form id="expenseForm">
       <input type="hidden" id="expenseId">
       
@@ -136,8 +137,28 @@
     <div id="expenseList"></div>
   </div>
 
-  <script>
-    let expenses = JSON.parse(localStorage.getItem('expenses')) || [];
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+    import { 
+      getFirestore, collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot 
+    } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+
+    // Replace the object below with your actual config from Step 1
+    const firebaseConfig = {
+      apiKey: "AIzaSyBixNgN1MQF6Jb5EP7J2VHSreuZkZw0pUo",
+      authDomain: "expensetracker-93f36.firebaseapp.com",
+      projectId: "expensetracker-93f36",
+      storageBucket: "expensetracker-93f36.firebasestorage.app",
+      messagingSenderId: "362666828887",
+      appId: "1:362666828887:web:9452eae54192729b8d6f12",
+      measurementId: "G-9C23Q0Z4H8"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+    const expensesRef = collection(db, "expenses");
+
+    let expenses = [];
 
     const form = document.getElementById('expenseForm');
     const dateInput = document.getElementById('expenseDate');
@@ -150,16 +171,25 @@
     const formTitle = document.getElementById('formTitle');
     const listElement = document.getElementById('expenseList');
     const totalElement = document.getElementById('totalAmount');
+    const syncStatus = document.getElementById('syncStatus');
 
-    // Default date to today (YYYY-MM-DD)
     const setTodayDate = () => {
       dateInput.value = new Date().toISOString().split('T')[0];
     };
 
-    const saveAndRender = () => {
-      localStorage.setItem('expenses', JSON.stringify(expenses));
+    // Real-time Cloud Synchronization Listener
+    onSnapshot(expensesRef, (snapshot) => {
+      expenses = snapshot.docs.map(doc => ({
+        id: doc.id,
+        ...doc.data()
+      }));
       render();
-    };
+      syncStatus.textContent = '• Connected';
+    }, (error) => {
+      console.error("Firebase sync error:", error);
+      syncStatus.textContent = '• Error Syncing';
+      syncStatus.style.color = '#dc2626';
+    });
 
     const render = () => {
       listElement.innerHTML = '';
@@ -192,12 +222,11 @@
       totalElement.textContent = `$${total.toFixed(2)}`;
     };
 
-    form.addEventListener('submit', (e) => {
+    form.addEventListener('submit', async (e) => {
       e.preventDefault();
       
       const id = idInput.value;
       const expenseData = {
-        id: id || Date.now().toString(),
         date: dateInput.value,
         amount: parseFloat(amountInput.value),
         description: descInput.value,
@@ -205,12 +234,11 @@
       };
 
       if (id) {
-        expenses = expenses.map(item => item.id === id ? expenseData : item);
+        await updateDoc(doc(db, "expenses", id), expenseData);
       } else {
-        expenses.push(expenseData);
+        await addDoc(expensesRef, expenseData);
       }
 
-      saveAndRender();
       resetForm();
     });
 
@@ -224,14 +252,13 @@
       descInput.value = item.description;
       catInput.value = item.category;
 
-      formTitle.textContent = 'Edit Expense';
+      formTitle.childNodes[0].nodeValue = 'Edit Expense ';
       submitBtn.textContent = 'Update Expense';
       cancelBtn.style.display = 'block';
     };
 
-    window.deleteExpense = (id) => {
-      expenses = expenses.filter(item => item.id !== id);
-      saveAndRender();
+    window.deleteExpense = async (id) => {
+      await deleteDoc(doc(db, "expenses", id));
       if (idInput.value === id) resetForm();
     };
 
@@ -241,7 +268,7 @@
       form.reset();
       idInput.value = '';
       setTodayDate();
-      formTitle.textContent = 'Add New Expense';
+      formTitle.childNodes[0].nodeValue = 'Add New Expense ';
       submitBtn.textContent = 'Add Expense';
       cancelBtn.style.display = 'none';
     }
@@ -251,7 +278,6 @@
     }
 
     setTodayDate();
-    render();
   </script>
 </body>
 </html>
