@@ -28,12 +28,18 @@
       box-shadow: 0 1px 3px rgba(0,0,0,0.1);
       margin-bottom: 1.5rem;
     }
-    h2 { margin-top: 0; }
+    .app-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 0.5rem;
+    }
+    h2 { margin: 0; }
     .total-display {
       font-size: 2rem;
       font-weight: bold;
       color: var(--primary);
-      margin: 0.5rem 0;
+      margin: 0.5rem 0 0 0;
     }
     form {
       display: grid;
@@ -61,7 +67,12 @@
     }
     button:hover { opacity: 0.9; }
     button.cancel { background-color: #6b7280; display: none; }
-    button.logout { background-color: #4b5563; margin-top: 1rem; width: 100%; }
+    .btn-logout { 
+      background-color: #4b5563; 
+      font-size: 0.875rem; 
+      padding: 0.35rem 0.75rem; 
+      margin-top: 0;
+    }
     .expense-item {
       display: flex;
       justify-content: space-between;
@@ -87,12 +98,11 @@
     .status-badge { font-size: 0.75rem; color: #059669; font-weight: normal; }
     .hidden { display: none !important; }
     .auth-toggle { font-size: 0.875rem; color: var(--primary); cursor: pointer; text-decoration: underline; margin-top: 0.5rem; }
-    .error-msg { color: var(--danger); font-size: 0.875rem; margin-top: 0.5rem; }
+    .error-msg { font-size: 0.875rem; margin-top: 0.5rem; }
   </style>
 </head>
 <body>
 
-  <!-- AUTH SECTION -->
   <div class="card" id="authSection">
     <h2 id="authTitle">Sign In</h2>
     <form id="authForm">
@@ -108,12 +118,15 @@
     </form>
     <div id="authError" class="error-msg"></div>
     <div class="auth-toggle" id="authToggle">Need an account? Sign Up</div>
+    <div class="auth-toggle" id="resetPasswordToggle">Forgot Password?</div>
   </div>
 
-  <!-- APP SECTION (Hidden by default until logged in) -->
   <div id="appSection" class="hidden">
     <div class="card">
-      <h2>Total Spending</h2>
+      <div class="app-header">
+        <button type="button" id="logoutBtn" class="btn-logout">Sign Out</button>
+        <h2>Total Spending</h2>
+      </div>
       <div class="total-display" id="totalAmount">$0.00</div>
     </div>
 
@@ -156,15 +169,18 @@
     <div class="card">
       <h2>History</h2>
       <div id="expenseList"></div>
-      <button type="button" id="logoutBtn" class="logout">Sign Out</button>
     </div>
   </div>
 
-  <!-- Firebase Web SDK v10 (ES Modules) -->
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
     import { 
-      getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, onAuthStateChanged 
+      getAuth, 
+      createUserWithEmailAndPassword, 
+      signInWithEmailAndPassword, 
+      signOut, 
+      onAuthStateChanged,
+      sendPasswordResetEmail 
     } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
     import { 
       getFirestore, collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot 
@@ -198,6 +214,7 @@
     const authTitle = document.getElementById('authTitle');
     const authSubmitBtn = document.getElementById('authSubmitBtn');
     const authToggle = document.getElementById('authToggle');
+    const resetPasswordToggle = document.getElementById('resetPasswordToggle');
     const authError = document.getElementById('authError');
     const logoutBtn = document.getElementById('logoutBtn');
 
@@ -223,6 +240,26 @@
       authError.textContent = '';
     });
 
+    // Password Reset
+    resetPasswordToggle.addEventListener('click', async () => {
+      const email = authEmail.value;
+
+      if (!email) {
+        authError.style.color = 'var(--danger)';
+        authError.textContent = 'Please enter your email above, then tap "Forgot Password?".';
+        return;
+      }
+
+      try {
+        await sendPasswordResetEmail(auth, email);
+        authError.style.color = '#059669';
+        authError.textContent = 'Password reset email sent! Check your inbox.';
+      } catch (err) {
+        authError.style.color = 'var(--danger)';
+        authError.textContent = err.message.replace('Firebase: ', '');
+      }
+    });
+
     // Auth Form Submission
     authForm.addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -237,6 +274,7 @@
           await signInWithEmailAndPassword(auth, email, password);
         }
       } catch (err) {
+        authError.style.color = 'var(--danger)';
         authError.textContent = err.message.replace('Firebase: ', '');
       }
     });
