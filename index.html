@@ -60,10 +60,8 @@
       font-weight: 600;
     }
     button:hover { opacity: 0.9; }
-    button.cancel {
-      background-color: #6b7280;
-      display: none;
-    }
+    button.cancel { background-color: #6b7280; display: none; }
+    button.logout { background-color: #4b5563; margin-top: 1rem; width: 100%; }
     .expense-item {
       display: flex;
       justify-content: space-between;
@@ -87,78 +85,120 @@
     .btn-edit { background: #f59e0b; padding: 0.25rem 0.5rem; font-size: 0.875rem; }
     .btn-delete { background: var(--danger); padding: 0.25rem 0.5rem; font-size: 0.875rem; }
     .status-badge { font-size: 0.75rem; color: #059669; font-weight: normal; }
+    .hidden { display: none !important; }
+    .auth-toggle { font-size: 0.875rem; color: var(--primary); cursor: pointer; text-decoration: underline; margin-top: 0.5rem; }
+    .error-msg { color: var(--danger); font-size: 0.875rem; margin-top: 0.5rem; }
   </style>
 </head>
 <body>
 
-  <div class="card">
-    <h2>Total Spending</h2>
-    <div class="total-display" id="totalAmount">$0.00</div>
-  </div>
-
-  <div class="card">
-    <h2 id="formTitle">Add New Expense <span class="status-badge" id="syncStatus">• Syncing...</span></h2>
-    <form id="expenseForm">
-      <input type="hidden" id="expenseId">
-      
+  <!-- AUTH SECTION -->
+  <div class="card" id="authSection">
+    <h2 id="authTitle">Sign In</h2>
+    <form id="authForm">
       <label>
-        Date
-        <input type="date" id="expenseDate" required>
+        Email
+        <input type="email" id="authEmail" required>
       </label>
-
       <label>
-        Amount ($)
-        <input type="number" id="expenseAmount" step="0.01" min="0.01" placeholder="0.00" required>
+        Password
+        <input type="password" id="authPassword" required minlength="6">
       </label>
-
-      <label>
-        Description
-        <input type="text" id="expenseDescription" placeholder="e.g. Lunch" required>
-      </label>
-
-      <label>
-        Category
-        <select id="expenseCategory" required>
-          <option value="Needs">Needs</option>
-          <option value="Wants">Wants</option>
-          <option value="Meal Allowance">Meal Allowance</option>
-          <option value="Personal">Personal</option>
-          <option value="Others">Others</option>
-        </select>
-      </label>
-
-      <button type="submit" id="submitBtn">Add Expense</button>
-      <button type="button" id="cancelBtn" class="cancel">Cancel Edit</button>
+      <button type="submit" id="authSubmitBtn">Sign In</button>
     </form>
+    <div id="authError" class="error-msg"></div>
+    <div class="auth-toggle" id="authToggle">Need an account? Sign Up</div>
   </div>
 
-  <div class="card">
-    <h2>History</h2>
-    <div id="expenseList"></div>
+  <!-- APP SECTION (Hidden by default until logged in) -->
+  <div id="appSection" class="hidden">
+    <div class="card">
+      <h2>Total Spending</h2>
+      <div class="total-display" id="totalAmount">$0.00</div>
+    </div>
+
+    <div class="card">
+      <h2 id="formTitle">Add New Expense <span class="status-badge" id="syncStatus">• Syncing...</span></h2>
+      <form id="expenseForm">
+        <input type="hidden" id="expenseId">
+        
+        <label>
+          Date
+          <input type="date" id="expenseDate" required>
+        </label>
+
+        <label>
+          Amount ($)
+          <input type="number" id="expenseAmount" step="0.01" min="0.01" placeholder="0.00" required>
+        </label>
+
+        <label>
+          Description
+          <input type="text" id="expenseDescription" placeholder="e.g. Lunch" required>
+        </label>
+
+        <label>
+          Category
+          <select id="expenseCategory" required>
+            <option value="Needs">Needs</option>
+            <option value="Wants">Wants</option>
+            <option value="Meal Allowance">Meal Allowance</option>
+            <option value="Personal">Personal</option>
+            <option value="Others">Others</option>
+          </select>
+        </label>
+
+        <button type="submit" id="submitBtn">Add Expense</button>
+        <button type="button" id="cancelBtn" class="cancel">Cancel Edit</button>
+      </form>
+    </div>
+
+    <div class="card">
+      <h2>History</h2>
+      <div id="expenseList"></div>
+      <button type="button" id="logoutBtn" class="logout">Sign Out</button>
+    </div>
   </div>
 
+  <!-- Firebase Web SDK v10 (ES Modules) -->
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+    import { 
+      getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, onAuthStateChanged 
+    } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
     import { 
       getFirestore, collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot 
     } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
-    // Replace the object below with your actual config from Step 1
     const firebaseConfig = {
-      apiKey: "AIzaSyBixNgN1MQF6Jb5EP7J2VHSreuZkZw0pUo",
-      authDomain: "expensetracker-93f36.firebaseapp.com",
-      projectId: "expensetracker-93f36",
-      storageBucket: "expensetracker-93f36.firebasestorage.app",
-      messagingSenderId: "362666828887",
-      appId: "1:362666828887:web:9452eae54192729b8d6f12",
-      measurementId: "G-9C23Q0Z4H8"
+      apiKey: "YOUR_API_KEY",
+      authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
+      projectId: "YOUR_PROJECT_ID",
+      storageBucket: "YOUR_PROJECT_ID.appspot.com",
+      messagingSenderId: "YOUR_SENDER_ID",
+      appId: "YOUR_APP_ID"
     };
 
     const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
     const db = getFirestore(app);
-    const expensesRef = collection(db, "expenses");
 
+    let currentUser = null;
+    let unsubscribeSnapshot = null;
     let expenses = [];
+    let isSignUp = false;
+
+    // DOM Elements
+    const authSection = document.getElementById('authSection');
+    const appSection = document.getElementById('appSection');
+    const authForm = document.getElementById('authForm');
+    const authEmail = document.getElementById('authEmail');
+    const authPassword = document.getElementById('authPassword');
+    const authTitle = document.getElementById('authTitle');
+    const authSubmitBtn = document.getElementById('authSubmitBtn');
+    const authToggle = document.getElementById('authToggle');
+    const authError = document.getElementById('authError');
+    const logoutBtn = document.getElementById('logoutBtn');
 
     const form = document.getElementById('expenseForm');
     const dateInput = document.getElementById('expenseDate');
@@ -173,23 +213,71 @@
     const totalElement = document.getElementById('totalAmount');
     const syncStatus = document.getElementById('syncStatus');
 
+    // Toggle Sign In vs Sign Up
+    authToggle.addEventListener('click', () => {
+      isSignUp = !isSignUp;
+      authTitle.textContent = isSignUp ? 'Sign Up' : 'Sign In';
+      authSubmitBtn.textContent = isSignUp ? 'Sign Up' : 'Sign In';
+      authToggle.textContent = isSignUp ? 'Already have an account? Sign In' : 'Need an account? Sign Up';
+      authError.textContent = '';
+    });
+
+    // Auth Form Submission
+    authForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      authError.textContent = '';
+      const email = authEmail.value;
+      const password = authPassword.value;
+
+      try {
+        if (isSignUp) {
+          await createUserWithEmailAndPassword(auth, email, password);
+        } else {
+          await signInWithEmailAndPassword(auth, email, password);
+        }
+      } catch (err) {
+        authError.textContent = err.message.replace('Firebase: ', '');
+      }
+    });
+
+    // Logout
+    logoutBtn.addEventListener('click', () => signOut(auth));
+
+    // Authentication State Observer
+    onAuthStateChanged(auth, (user) => {
+      currentUser = user;
+      if (user) {
+        authSection.classList.add('hidden');
+        appSection.classList.remove('hidden');
+        loadExpenses(user.uid);
+      } else {
+        if (unsubscribeSnapshot) unsubscribeSnapshot();
+        authSection.classList.remove('hidden');
+        appSection.classList.add('hidden');
+        expenses = [];
+      }
+    });
+
+    const loadExpenses = (userId) => {
+      const expensesRef = collection(db, "users", userId, "expenses");
+      
+      unsubscribeSnapshot = onSnapshot(expensesRef, (snapshot) => {
+        expenses = snapshot.docs.map(doc => ({
+          id: doc.id,
+          ...doc.data()
+        }));
+        render();
+        syncStatus.textContent = '• Connected';
+      }, (error) => {
+        console.error("Firebase sync error:", error);
+        syncStatus.textContent = '• Error Syncing';
+        syncStatus.style.color = '#dc2626';
+      });
+    };
+
     const setTodayDate = () => {
       dateInput.value = new Date().toISOString().split('T')[0];
     };
-
-    // Real-time Cloud Synchronization Listener
-    onSnapshot(expensesRef, (snapshot) => {
-      expenses = snapshot.docs.map(doc => ({
-        id: doc.id,
-        ...doc.data()
-      }));
-      render();
-      syncStatus.textContent = '• Connected';
-    }, (error) => {
-      console.error("Firebase sync error:", error);
-      syncStatus.textContent = '• Error Syncing';
-      syncStatus.style.color = '#dc2626';
-    });
 
     const render = () => {
       listElement.innerHTML = '';
@@ -224,7 +312,8 @@
 
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
-      
+      if (!currentUser) return;
+
       const id = idInput.value;
       const expenseData = {
         date: dateInput.value,
@@ -233,10 +322,12 @@
         category: catInput.value
       };
 
+      const userExpensesRef = collection(db, "users", currentUser.uid, "expenses");
+
       if (id) {
-        await updateDoc(doc(db, "expenses", id), expenseData);
+        await updateDoc(doc(db, "users", currentUser.uid, "expenses", id), expenseData);
       } else {
-        await addDoc(expensesRef, expenseData);
+        await addDoc(userExpensesRef, expenseData);
       }
 
       resetForm();
@@ -258,7 +349,8 @@
     };
 
     window.deleteExpense = async (id) => {
-      await deleteDoc(doc(db, "expenses", id));
+      if (!currentUser) return;
+      await deleteDoc(doc(db, "users", currentUser.uid, "expenses", id));
       if (idInput.value === id) resetForm();
     };
 
