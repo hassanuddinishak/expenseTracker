@@ -222,4 +222,280 @@
         Home
       </button>
       <button type="button" class="nav-tab" id="tabHistoryBtn">
-        <svg viewBox="0 0 2
+        <svg viewBox="0 0 24 24"><path d="M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6a7 7 0 1 1 7 7 7.07 7.07 0 0 1-6-3.41l-1.42 1.42A8.92 8.92 0 0 0 13 21a9 9 0 0 0 0-18zm-1 5v5l4.25 2.52.77-1.28-3.52-2.09V8z"/></svg>
+        History
+      </button>
+    </nav>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+    import { 
+      getAuth, 
+      createUserWithEmailAndPassword, 
+      signInWithEmailAndPassword, 
+      signOut, 
+      onAuthStateChanged,
+      sendPasswordResetEmail 
+    } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+    import { 
+      getFirestore, collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot 
+    } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyBixNgN1MQF6Jb5EP7J2VHSreuZkZw0pUo",
+      authDomain: "expensetracker-93f36.firebaseapp.com",
+      projectId: "expensetracker-93f36",
+      storageBucket: "expensetracker-93f36.firebasestorage.app",
+      messagingSenderId: "362666828887",
+      appId: "1:362666828887:web:9452eae54192729b8d6f12",
+      measurementId: "G-9C23Q0Z4H8"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+
+    let currentUser = null;
+    let unsubscribeSnapshot = null;
+    let expenses = [];
+    let isSignUp = false;
+
+    // DOM Elements
+    const authSection = document.getElementById('authSection');
+    const appSection = document.getElementById('appSection');
+    const authForm = document.getElementById('authForm');
+    const authEmail = document.getElementById('authEmail');
+    const authPassword = document.getElementById('authPassword');
+    const authTitle = document.getElementById('authTitle');
+    const authSubmitBtn = document.getElementById('authSubmitBtn');
+    const authToggle = document.getElementById('authToggle');
+    const resetPasswordToggle = document.getElementById('resetPasswordToggle');
+    const authError = document.getElementById('authError');
+    const logoutBtn = document.getElementById('logoutBtn');
+
+    const form = document.getElementById('expenseForm');
+    const dateInput = document.getElementById('expenseDate');
+    const amountInput = document.getElementById('expenseAmount');
+    const descInput = document.getElementById('expenseDescription');
+    const catInput = document.getElementById('expenseCategory');
+    const idInput = document.getElementById('expenseId');
+    const submitBtn = document.getElementById('submitBtn');
+    const cancelBtn = document.getElementById('cancelBtn');
+    const formTitle = document.getElementById('formTitle');
+    const listElement = document.getElementById('expenseList');
+    const totalElement = document.getElementById('totalAmount');
+    const syncStatus = document.getElementById('syncStatus');
+
+    // Navigation Elements
+    const homeTab = document.getElementById('homeTab');
+    const historyTab = document.getElementById('historyTab');
+    const tabHomeBtn = document.getElementById('tabHomeBtn');
+    const tabHistoryBtn = document.getElementById('tabHistoryBtn');
+
+    // Tab Switching Logic
+    tabHomeBtn.addEventListener('click', () => switchTab('home'));
+    tabHistoryBtn.addEventListener('click', () => switchTab('history'));
+
+    function switchTab(tab) {
+      if (tab === 'home') {
+        homeTab.classList.remove('hidden');
+        historyTab.classList.add('hidden');
+        tabHomeBtn.classList.add('active');
+        tabHistoryBtn.classList.remove('active');
+      } else {
+        homeTab.classList.add('hidden');
+        historyTab.classList.remove('hidden');
+        tabHomeBtn.classList.remove('active');
+        tabHistoryBtn.classList.add('active');
+      }
+    }
+
+    // Toggle Sign In vs Sign Up
+    authToggle.addEventListener('click', () => {
+      isSignUp = !isSignUp;
+      authTitle.textContent = isSignUp ? 'Sign Up' : 'Sign In';
+      authSubmitBtn.textContent = isSignUp ? 'Sign Up' : 'Sign In';
+      authToggle.textContent = isSignUp ? 'Already have an account? Sign In' : 'Need an account? Sign Up';
+      authError.textContent = '';
+    });
+
+    // Password Reset
+    resetPasswordToggle.addEventListener('click', async () => {
+      const email = authEmail.value;
+
+      if (!email) {
+        authError.style.color = 'var(--danger)';
+        authError.textContent = 'Please enter your email above, then tap "Forgot Password?".';
+        return;
+      }
+
+      try {
+        await sendPasswordResetEmail(auth, email);
+        authError.style.color = '#059669';
+        authError.textContent = 'Password reset email sent! Check your inbox.';
+      } catch (err) {
+        authError.style.color = 'var(--danger)';
+        authError.textContent = err.message.replace('Firebase: ', '');
+      }
+    });
+
+    // Auth Form Submission
+    authForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      authError.textContent = '';
+      const email = authEmail.value;
+      const password = authPassword.value;
+
+      try {
+        if (isSignUp) {
+          await createUserWithEmailAndPassword(auth, email, password);
+        } else {
+          await signInWithEmailAndPassword(auth, email, password);
+        }
+      } catch (err) {
+        authError.style.color = 'var(--danger)';
+        authError.textContent = err.message.replace('Firebase: ', '');
+      }
+    });
+
+    // Logout
+    logoutBtn.addEventListener('click', () => signOut(auth));
+
+    // Authentication State Observer
+    onAuthStateChanged(auth, (user) => {
+      currentUser = user;
+      if (user) {
+        authSection.classList.add('hidden');
+        appSection.classList.remove('hidden');
+        loadExpenses(user.uid);
+      } else {
+        if (unsubscribeSnapshot) unsubscribeSnapshot();
+        authSection.classList.remove('hidden');
+        appSection.classList.add('hidden');
+        expenses = [];
+      }
+    });
+
+    const loadExpenses = (userId) => {
+      const expensesRef = collection(db, "users", userId, "expenses");
+      
+      unsubscribeSnapshot = onSnapshot(expensesRef, (snapshot) => {
+        expenses = snapshot.docs.map(doc => ({
+          id: doc.id,
+          ...doc.data()
+        }));
+        render();
+        syncStatus.textContent = '• Connected';
+      }, (error) => {
+        console.error("Firebase sync error:", error);
+        syncStatus.textContent = '• Error Syncing';
+        syncStatus.style.color = '#dc2626';
+      });
+    };
+
+    const setTodayDate = () => {
+      dateInput.value = new Date().toISOString().split('T')[0];
+    };
+
+    const render = () => {
+      listElement.innerHTML = '';
+      let total = 0;
+
+      expenses.sort((a, b) => new Date(b.date) - new Date(a.date));
+
+      if (expenses.length === 0) {
+        listElement.innerHTML = '<p style="color: #6b7280; text-align: center;">No expenses recorded yet.</p>';
+      } else {
+        expenses.forEach(item => {
+          total += parseFloat(item.amount);
+
+          const div = document.createElement('div');
+          div.className = 'expense-item';
+          div.innerHTML = `
+            <div class="expense-info">
+              <strong>${escapeHtml(item.description)}</strong>
+              <span class="expense-date">${item.date}</span>
+              <span class="expense-category">${escapeHtml(item.category)}</span>
+            </div>
+            <div>
+              <span style="font-weight: bold; margin-right: 8px;">$${parseFloat(item.amount).toFixed(2)}</span>
+              <div class="actions" style="display:inline-flex;">
+                <button class="btn-edit" onclick="editExpense('${item.id}')">Edit</button>
+                <button class="btn-delete" onclick="deleteExpense('${item.id}')">Delete</button>
+              </div>
+            </div>
+          `;
+          listElement.appendChild(div);
+        });
+      }
+
+      totalElement.textContent = `$${total.toFixed(2)}`;
+    };
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!currentUser) return;
+
+      const id = idInput.value;
+      const expenseData = {
+        date: dateInput.value,
+        amount: parseFloat(amountInput.value),
+        description: descInput.value,
+        category: catInput.value
+      };
+
+      const userExpensesRef = collection(db, "users", currentUser.uid, "expenses");
+
+      if (id) {
+        await updateDoc(doc(db, "users", currentUser.uid, "expenses", id), expenseData);
+      } else {
+        await addDoc(userExpensesRef, expenseData);
+      }
+
+      resetForm();
+    });
+
+    window.editExpense = (id) => {
+      const item = expenses.find(e => e.id === id);
+      if (!item) return;
+
+      idInput.value = item.id;
+      dateInput.value = item.date;
+      amountInput.value = item.amount;
+      descInput.value = item.description;
+      catInput.value = item.category;
+
+      formTitle.childNodes[0].nodeValue = 'Edit Expense ';
+      submitBtn.textContent = 'Update Expense';
+      cancelBtn.style.display = 'block';
+
+      // Automatically switch to Home tab to edit the entry
+      switchTab('home');
+    };
+
+    window.deleteExpense = async (id) => {
+      if (!currentUser) return;
+      await deleteDoc(doc(db, "users", currentUser.uid, "expenses", id));
+      if (idInput.value === id) resetForm();
+    };
+
+    cancelBtn.addEventListener('click', resetForm);
+
+    function resetForm() {
+      form.reset();
+      idInput.value = '';
+      setTodayDate();
+      formTitle.childNodes[0].nodeValue = 'Add New Expense ';
+      submitBtn.textContent = 'Add Expense';
+      cancelBtn.style.display = 'none';
+    }
+
+    function escapeHtml(str) {
+      return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+
+    setTodayDate();
+  </script>
+</body>
+</html>
