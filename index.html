@@ -12,13 +12,14 @@
       --danger: #dc2626;
       --text: #1f2937;
       --border: #e5e7eb;
+      --nav-bg: #ffffff;
     }
     body {
       font-family: system-ui, -apple-system, sans-serif;
       background-color: var(--bg);
       color: var(--text);
       max-width: 600px;
-      margin: 1.5rem auto;
+      margin: 1.5rem auto 5rem auto; /* Extra bottom margin so nav bar doesn't overlap content */
       padding: 0 1rem;
     }
     .top-nav {
@@ -97,11 +98,51 @@
     .hidden { display: none !important; }
     .auth-toggle { font-size: 0.875rem; color: var(--primary); cursor: pointer; text-decoration: underline; margin-top: 0.5rem; }
     .error-msg { font-size: 0.875rem; margin-top: 0.5rem; }
+
+    /* Bottom Navigation Styles */
+    .bottom-nav {
+      position: fixed;
+      bottom: 0;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 100%;
+      max-width: 600px;
+      background-color: var(--nav-bg);
+      display: flex;
+      justify-content: space-around;
+      align-items: center;
+      box-shadow: 0 -2px 10px rgba(0,0,0,0.08);
+      border-top: 1px solid var(--border);
+      z-index: 1000;
+    }
+    .nav-tab {
+      flex: 1;
+      background: none;
+      border: none;
+      color: #6b7280;
+      padding: 0.75rem 0;
+      font-size: 0.875rem;
+      font-weight: 600;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      cursor: pointer;
+      margin: 0;
+      border-radius: 0;
+    }
+    .nav-tab svg {
+      width: 22px;
+      height: 22px;
+      fill: currentColor;
+    }
+    .nav-tab.active {
+      color: var(--primary);
+    }
   </style>
 </head>
 <body>
 
-  <!-- AUTH SECTION -->
   <div class="card" id="authSection">
     <h2 id="authTitle">Sign In</h2>
     <form id="authForm">
@@ -120,297 +161,65 @@
     <div class="auth-toggle" id="resetPasswordToggle">Forgot Password?</div>
   </div>
 
-  <!-- APP SECTION -->
   <div id="appSection" class="hidden">
     <div class="top-nav">
       <button type="button" id="logoutBtn" class="btn-logout">Sign Out</button>
     </div>
 
-    <div class="card">
-      <h2>Total Spending</h2>
-      <div class="total-display" id="totalAmount">$0.00</div>
+    <div id="homeTab">
+      <div class="card">
+        <h2>Total Spending</h2>
+        <div class="total-display" id="totalAmount">$0.00</div>
+      </div>
+
+      <div class="card">
+        <h2 id="formTitle">Add New Expense <span class="status-badge" id="syncStatus">• Syncing...</span></h2>
+        <form id="expenseForm">
+          <input type="hidden" id="expenseId">
+          
+          <label>
+            Date
+            <input type="date" id="expenseDate" required>
+          </label>
+
+          <label>
+            Amount ($)
+            <input type="number" id="expenseAmount" step="0.01" min="0.01" placeholder="0.00" required>
+          </label>
+
+          <label>
+            Description
+            <input type="text" id="expenseDescription" placeholder="e.g. Lunch" required>
+          </label>
+
+          <label>
+            Category
+            <select id="expenseCategory" required>
+              <option value="Needs">Needs</option>
+              <option value="Wants">Wants</option>
+              <option value="Meal Allowance">Meal Allowance</option>
+              <option value="Personal">Personal</option>
+              <option value="Others">Others</option>
+            </select>
+          </label>
+
+          <button type="submit" id="submitBtn">Add Expense</button>
+          <button type="button" id="cancelBtn" class="cancel">Cancel Edit</button>
+        </form>
+      </div>
     </div>
 
-    <div class="card">
-      <h2 id="formTitle">Add New Expense <span class="status-badge" id="syncStatus">• Syncing...</span></h2>
-      <form id="expenseForm">
-        <input type="hidden" id="expenseId">
-        
-        <label>
-          Date
-          <input type="date" id="expenseDate" required>
-        </label>
-
-        <label>
-          Amount ($)
-          <input type="number" id="expenseAmount" step="0.01" min="0.01" placeholder="0.00" required>
-        </label>
-
-        <label>
-          Description
-          <input type="text" id="expenseDescription" placeholder="e.g. Lunch" required>
-        </label>
-
-        <label>
-          Category
-          <select id="expenseCategory" required>
-            <option value="Needs">Needs</option>
-            <option value="Wants">Wants</option>
-            <option value="Meal Allowance">Meal Allowance</option>
-            <option value="Personal">Personal</option>
-            <option value="Others">Others</option>
-          </select>
-        </label>
-
-        <button type="submit" id="submitBtn">Add Expense</button>
-        <button type="button" id="cancelBtn" class="cancel">Cancel Edit</button>
-      </form>
+    <div id="historyTab" class="hidden">
+      <div class="card">
+        <h2>Expense History</h2>
+        <div id="expenseList"></div>
+      </div>
     </div>
 
-    <div class="card">
-      <h2>History</h2>
-      <div id="expenseList"></div>
-    </div>
-  </div>
-
-  <!-- Firebase Web SDK v10 (ES Modules) -->
-  <script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-    import { 
-      getAuth, 
-      createUserWithEmailAndPassword, 
-      signInWithEmailAndPassword, 
-      signOut, 
-      onAuthStateChanged,
-      sendPasswordResetEmail 
-    } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
-    import { 
-      getFirestore, collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot 
-    } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
-
-    const firebaseConfig = {
-      apiKey: "AIzaSyBixNgN1MQF6Jb5EP7J2VHSreuZkZw0pUo",
-      authDomain: "expensetracker-93f36.firebaseapp.com",
-      projectId: "expensetracker-93f36",
-      storageBucket: "expensetracker-93f36.firebasestorage.app",
-      messagingSenderId: "362666828887",
-      appId: "1:362666828887:web:9452eae54192729b8d6f12",
-      measurementId: "G-9C23Q0Z4H8"
-    };
-
-    const app = initializeApp(firebaseConfig);
-    const auth = getAuth(app);
-    const db = getFirestore(app);
-
-    let currentUser = null;
-    let unsubscribeSnapshot = null;
-    let expenses = [];
-    let isSignUp = false;
-
-    // DOM Elements
-    const authSection = document.getElementById('authSection');
-    const appSection = document.getElementById('appSection');
-    const authForm = document.getElementById('authForm');
-    const authEmail = document.getElementById('authEmail');
-    const authPassword = document.getElementById('authPassword');
-    const authTitle = document.getElementById('authTitle');
-    const authSubmitBtn = document.getElementById('authSubmitBtn');
-    const authToggle = document.getElementById('authToggle');
-    const resetPasswordToggle = document.getElementById('resetPasswordToggle');
-    const authError = document.getElementById('authError');
-    const logoutBtn = document.getElementById('logoutBtn');
-
-    const form = document.getElementById('expenseForm');
-    const dateInput = document.getElementById('expenseDate');
-    const amountInput = document.getElementById('expenseAmount');
-    const descInput = document.getElementById('expenseDescription');
-    const catInput = document.getElementById('expenseCategory');
-    const idInput = document.getElementById('expenseId');
-    const submitBtn = document.getElementById('submitBtn');
-    const cancelBtn = document.getElementById('cancelBtn');
-    const formTitle = document.getElementById('formTitle');
-    const listElement = document.getElementById('expenseList');
-    const totalElement = document.getElementById('totalAmount');
-    const syncStatus = document.getElementById('syncStatus');
-
-    // Toggle Sign In vs Sign Up
-    authToggle.addEventListener('click', () => {
-      isSignUp = !isSignUp;
-      authTitle.textContent = isSignUp ? 'Sign Up' : 'Sign In';
-      authSubmitBtn.textContent = isSignUp ? 'Sign Up' : 'Sign In';
-      authToggle.textContent = isSignUp ? 'Already have an account? Sign In' : 'Need an account? Sign Up';
-      authError.textContent = '';
-    });
-
-    // Password Reset
-    resetPasswordToggle.addEventListener('click', async () => {
-      const email = authEmail.value;
-
-      if (!email) {
-        authError.style.color = 'var(--danger)';
-        authError.textContent = 'Please enter your email above, then tap "Forgot Password?".';
-        return;
-      }
-
-      try {
-        await sendPasswordResetEmail(auth, email);
-        authError.style.color = '#059669';
-        authError.textContent = 'Password reset email sent! Check your inbox.';
-      } catch (err) {
-        authError.style.color = 'var(--danger)';
-        authError.textContent = err.message.replace('Firebase: ', '');
-      }
-    });
-
-    // Auth Form Submission
-    authForm.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      authError.textContent = '';
-      const email = authEmail.value;
-      const password = authPassword.value;
-
-      try {
-        if (isSignUp) {
-          await createUserWithEmailAndPassword(auth, email, password);
-        } else {
-          await signInWithEmailAndPassword(auth, email, password);
-        }
-      } catch (err) {
-        authError.style.color = 'var(--danger)';
-        authError.textContent = err.message.replace('Firebase: ', '');
-      }
-    });
-
-    // Logout
-    logoutBtn.addEventListener('click', () => signOut(auth));
-
-    // Authentication State Observer
-    onAuthStateChanged(auth, (user) => {
-      currentUser = user;
-      if (user) {
-        authSection.classList.add('hidden');
-        appSection.classList.remove('hidden');
-        loadExpenses(user.uid);
-      } else {
-        if (unsubscribeSnapshot) unsubscribeSnapshot();
-        authSection.classList.remove('hidden');
-        appSection.classList.add('hidden');
-        expenses = [];
-      }
-    });
-
-    const loadExpenses = (userId) => {
-      const expensesRef = collection(db, "users", userId, "expenses");
-      
-      unsubscribeSnapshot = onSnapshot(expensesRef, (snapshot) => {
-        expenses = snapshot.docs.map(doc => ({
-          id: doc.id,
-          ...doc.data()
-        }));
-        render();
-        syncStatus.textContent = '• Connected';
-      }, (error) => {
-        console.error("Firebase sync error:", error);
-        syncStatus.textContent = '• Error Syncing';
-        syncStatus.style.color = '#dc2626';
-      });
-    };
-
-    const setTodayDate = () => {
-      dateInput.value = new Date().toISOString().split('T')[0];
-    };
-
-    const render = () => {
-      listElement.innerHTML = '';
-      let total = 0;
-
-      expenses.sort((a, b) => new Date(b.date) - new Date(a.date));
-
-      expenses.forEach(item => {
-        total += parseFloat(item.amount);
-
-        const div = document.createElement('div');
-        div.className = 'expense-item';
-        div.innerHTML = `
-          <div class="expense-info">
-            <strong>${escapeHtml(item.description)}</strong>
-            <span class="expense-date">${item.date}</span>
-            <span class="expense-category">${escapeHtml(item.category)}</span>
-          </div>
-          <div>
-            <span style="font-weight: bold; margin-right: 8px;">$${parseFloat(item.amount).toFixed(2)}</span>
-            <div class="actions" style="display:inline-flex;">
-              <button class="btn-edit" onclick="editExpense('${item.id}')">Edit</button>
-              <button class="btn-delete" onclick="deleteExpense('${item.id}')">Delete</button>
-            </div>
-          </div>
-        `;
-        listElement.appendChild(div);
-      });
-
-      totalElement.textContent = `$${total.toFixed(2)}`;
-    };
-
-    form.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      if (!currentUser) return;
-
-      const id = idInput.value;
-      const expenseData = {
-        date: dateInput.value,
-        amount: parseFloat(amountInput.value),
-        description: descInput.value,
-        category: catInput.value
-      };
-
-      const userExpensesRef = collection(db, "users", currentUser.uid, "expenses");
-
-      if (id) {
-        await updateDoc(doc(db, "users", currentUser.uid, "expenses", id), expenseData);
-      } else {
-        await addDoc(userExpensesRef, expenseData);
-      }
-
-      resetForm();
-    });
-
-    window.editExpense = (id) => {
-      const item = expenses.find(e => e.id === id);
-      if (!item) return;
-
-      idInput.value = item.id;
-      dateInput.value = item.date;
-      amountInput.value = item.amount;
-      descInput.value = item.description;
-      catInput.value = item.category;
-
-      formTitle.childNodes[0].nodeValue = 'Edit Expense ';
-      submitBtn.textContent = 'Update Expense';
-      cancelBtn.style.display = 'block';
-    };
-
-    window.deleteExpense = async (id) => {
-      if (!currentUser) return;
-      await deleteDoc(doc(db, "users", currentUser.uid, "expenses", id));
-      if (idInput.value === id) resetForm();
-    };
-
-    cancelBtn.addEventListener('click', resetForm);
-
-    function resetForm() {
-      form.reset();
-      idInput.value = '';
-      setTodayDate();
-      formTitle.childNodes[0].nodeValue = 'Add New Expense ';
-      submitBtn.textContent = 'Add Expense';
-      cancelBtn.style.display = 'none';
-    }
-
-    function escapeHtml(str) {
-      return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-    }
-
-    setTodayDate();
-  </script>
-</body>
-</html>
+    <nav class="bottom-nav">
+      <button type="button" class="nav-tab active" id="tabHomeBtn">
+        <svg viewBox="0 0 24 24"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>
+        Home
+      </button>
+      <button type="button" class="nav-tab" id="tabHistoryBtn">
+        <svg viewBox="0 0 2
